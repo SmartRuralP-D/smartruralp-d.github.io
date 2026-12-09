@@ -35,7 +35,7 @@ node <<'EOF'
 const fs = require('node:fs')
 const config = JSON.parse(fs.readFileSync('.devcontainer/devcontainer.json', 'utf8'))
 const contract = JSON.parse(fs.readFileSync('.devcontainer/contract.json', 'utf8'))
-if (config.build.args.BASE_IMAGE !== 'ghcr.io/smartruralp-d/base-devcontainer:v1.9.3') throw new Error('Base image must be pinned to v1.9.3')
+if (config.build.args.BASE_IMAGE !== 'ghcr.io/smartruralp-d/base-devcontainer:v1.9.4') throw new Error('Base image must be pinned to v1.9.4')
 const expectedInitializeCommand = [
   'docker', 'compose', '-p', 'smartrural-host-import-${devcontainerId}',
   '--project-directory', '${localWorkspaceFolder}/.devcontainer', '-f',
