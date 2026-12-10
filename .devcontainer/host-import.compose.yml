@@ -1,8 +1,18 @@
-# Vendored verbatim by consumers. Docker Compose, not a host shell, resolves
-# .env and platform-specific bind paths before this Linux helper starts.
+# Docker Compose, not a host shell, resolves .env and platform-specific bind
+# paths before this Linux helper starts. The helper image is the Dockerfile's
+# host-import stage, built locally on first use, so no registry pull is needed
+# (pull_policy: never builds a missing image without trying a pull). The helper
+# scripts are bind-mounted, so editing them never requires an image rebuild;
+# after changing the host-import stage, run
+# docker rmi smartruralp-d-github-io-host-import:local to rebuild it.
 services:
     host-import:
-        image: ${SMART_RURAL_HOST_IMPORT_IMAGE:-ghcr.io/smartruralp-d/base-devcontainer:v1.9.4}
+        build:
+            context: ..
+            dockerfile: .devcontainer/Dockerfile
+            target: host-import
+        image: smartruralp-d-github-io-host-import:local
+        pull_policy: never
         user: root
         network_mode: none
         read_only: true
@@ -14,7 +24,12 @@ services:
             - apparmor=unconfined
         tmpfs:
             - /tmp
+        # Run the entrypoint through bash so it needs no executable bit, which
+        # some Windows and macOS file-sharing layers do not preserve. The
+        # script's own call to read-host-gh-keyring.sh (Linux keyring probe
+        # only) still needs the mounted file to be executable.
         entrypoint:
+            - bash
             - /usr/local/share/smartrural/devcontainer/scripts/stage-host-import.sh
         environment:
             SMART_RURAL_HOST_CODEX_DIR: ${SMART_RURAL_HOST_CODEX_DIR:-}
@@ -26,6 +41,16 @@ services:
             SMART_RURAL_HOST_GIT_CONFIG: ${SMART_RURAL_HOST_GIT_CONFIG:-}
             SMART_RURAL_HOST_SSH_DIR: ${SMART_RURAL_HOST_SSH_DIR:-}
         volumes:
+            - type: bind
+              source: ./scripts/stage-host-import.sh
+              target: /usr/local/share/smartrural/devcontainer/scripts/stage-host-import.sh
+              read_only: true
+              bind: {create_host_path: false}
+            - type: bind
+              source: ./scripts/read-host-gh-keyring.sh
+              target: /usr/local/share/smartrural/devcontainer/scripts/read-host-gh-keyring.sh
+              read_only: true
+              bind: {create_host_path: false}
             - type: bind
               source: ${SMART_RURAL_HOST_HOME:-${HOME:-${USERPROFILE:-}}}
               target: /host/home
@@ -57,18 +82,18 @@ services:
               target: /host/overrides/ssh
               read_only: true
               bind: {create_host_path: false}
-            # Base metadata binds this same path into the Dev Container so
+            # devcontainer.json binds this same path into the Dev Container so
             # Codex shares the host's single, rotating credential instead of a
             # forked copy. A Docker bind fails when its source is missing, so
             # this read-only mount only guarantees the directory exists; it
-            # must stay ${HOME} or ${USERPROFILE}, matching that metadata.
+            # must stay ${HOME} or ${USERPROFILE}, matching devcontainer.json.
             - type: bind
               source: ${HOME:-${USERPROFILE:-}}/.codex
               target: /host/codex-link
               read_only: true
               bind: {create_host_path: true}
-            # Base metadata binds ~/.claude the same way for Claude Code's live
-            # credential link, so the same guarantee applies to it.
+            # devcontainer.json binds ~/.claude the same way for Claude Code's
+            # live credential link, so the same guarantee applies to it.
             - type: bind
               source: ${HOME:-${USERPROFILE:-}}/.claude
               target: /host/claude-link

@@ -11,14 +11,36 @@ grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' .nvmrc
 shell_files=(
     .devcontainer/scripts/*.sh
     .devcontainer/tests/*.sh
+    .devcontainer/tool-versions.sh
 )
 for shell_file in "${shell_files[@]}"; do
     bash -n "$shell_file"
 done
 zsh -n .devcontainer/scripts/profile-nvm.zsh
+zsh -n .devcontainer/zsh/.zshrc
+zsh -n .devcontainer/zsh/.p10k.zsh
 
-for asset in .devcontainer/host-import.compose.yml .devcontainer/.env.example .devcontainer/contract.json; do
-    test -s "$asset" || { printf 'Missing Base consumer asset: %s\n' "$asset" >&2; exit 1; }
+required_assets=(
+    .devcontainer/Dockerfile
+    .devcontainer/devcontainer.json
+    .devcontainer/devcontainer-lock.json
+    .devcontainer/host-import.compose.yml
+    .devcontainer/.env.example
+    .devcontainer/zsh/.zshrc
+    .devcontainer/zsh/.p10k.zsh
+    .devcontainer/scripts/prepare-container.sh
+    .devcontainer/scripts/prepare-runtime-state.sh
+    .devcontainer/scripts/configure-workspace-git.sh
+    .devcontainer/scripts/stage-host-import.sh
+    .devcontainer/scripts/import-host-auth.sh
+    .devcontainer/scripts/read-host-gh-keyring.sh
+    .devcontainer/scripts/install-zsh-baseline.sh
+    .devcontainer/scripts/doctor.sh
+    .devcontainer/scripts/validate-tooling.sh
+)
+required_assets+=(.dockerignore)
+for asset in "${required_assets[@]}"; do
+    test -s "$asset" || { printf 'Missing Dev Container asset: %s\n' "$asset" >&2; exit 1; }
 done
 
 if grep -nE 'nvm[[:space:]]+install' .devcontainer/scripts/use-node.sh .devcontainer/scripts/post-create.sh .devcontainer/scripts/post-start.sh; then
@@ -26,31 +48,101 @@ if grep -nE 'nvm[[:space:]]+install' .devcontainer/scripts/use-node.sh .devconta
     exit 1
 fi
 
-if grep -nE 'docker\.sock|docker-outside-of-docker|/var/run/docker' .devcontainer/Dockerfile .devcontainer/devcontainer.json; then
-    printf 'Consumer overlay must inherit Docker support from Base.\n' >&2
+if grep -rnE 'base-devcontainer:|BASE_IMAGE' .devcontainer/Dockerfile .devcontainer/devcontainer.json .devcontainer/host-import.compose.yml .devcontainer/tool-versions.sh .devcontainer/.env.example; then
+    printf 'The Dev Container must not depend on the published Base image.\n' >&2
     exit 1
 fi
+
+if grep -nE 'docker\.sock|/var/run/docker' .devcontainer/Dockerfile .devcontainer/devcontainer.json; then
+    printf 'Docker access must come from the docker-outside-of-docker Feature.\n' >&2
+    exit 1
+fi
+
+for ignore_rule in '^\*$' '^!\.nvmrc$' '^!\.devcontainer$' '^\.devcontainer/\.env$'; do
+    grep -Eq "$ignore_rule" .dockerignore || { printf '.dockerignore is missing the rule matching %s\n' "$ignore_rule" >&2; exit 1; }
+done
+
+compose=.devcontainer/host-import.compose.yml
+for setting in 'network_mode: none' 'read_only: true' 'no-new-privileges:true' 'pull_policy: never' 'target: host-import' 'user: root' '- bash' 'source: ./scripts/stage-host-import.sh' 'source: ./scripts/read-host-gh-keyring.sh'; do
+    grep -Fq -- "$setting" "$compose" || { printf 'host-import.compose.yml is missing: %s\n' "$setting" >&2; exit 1; }
+done
+if grep -nE 'docker\.sock|create_host_path: true' "$compose" | grep -vE '\.codex|\.claude' | grep -E 'docker\.sock'; then
+    printf 'The host-import helper must not mount the Docker socket.\n' >&2
+    exit 1
+fi
+
+if grep -rnE 'base-devcontainer[:@]' .devcontainer/scripts .devcontainer/zsh .devcontainer/Dockerfile .devcontainer/devcontainer.json .devcontainer/host-import.compose.yml; then
+    printf 'No script or config may reference the published Base image.\n' >&2
+    exit 1
+fi
+
+grep -Eq '^FROM mcr\.microsoft\.com/devcontainers/base:ubuntu-24\.04 AS development$' .devcontainer/Dockerfile \
+    || { printf 'The development stage must build from the Microsoft Dev Containers Ubuntu base.\n' >&2; exit 1; }
+grep -Eq '^FROM ubuntu:24\.04 AS host-import$' .devcontainer/Dockerfile \
+    || { printf 'The host-import helper stage is missing from the Dockerfile.\n' >&2; exit 1; }
+test "$(grep -E '^FROM ' .devcontainer/Dockerfile | tail -n 1)" = 'FROM mcr.microsoft.com/devcontainers/base:ubuntu-24.04 AS development' \
+    || { printf 'The development stage must be the last Dockerfile stage.\n' >&2; exit 1; }
+for pin in '^ARG AGY_VERSION=[0-9]+\.[0-9]+\.[0-9]+$' '^ARG AGY_SHA256_AMD64=[0-9a-f]{64}$' '^ARG AGY_SHA256_ARM64=[0-9a-f]{64}$'; do
+    grep -Eq "$pin" .devcontainer/Dockerfile || { printf 'Dockerfile is missing the pin matching %s\n' "$pin" >&2; exit 1; }
+done
 
 node <<'EOF'
 const fs = require('node:fs')
 const config = JSON.parse(fs.readFileSync('.devcontainer/devcontainer.json', 'utf8'))
-const contract = JSON.parse(fs.readFileSync('.devcontainer/contract.json', 'utf8'))
-if (config.build.args.BASE_IMAGE !== 'ghcr.io/smartruralp-d/base-devcontainer:v1.9.4') throw new Error('Base image must be pinned to v1.9.4')
+const lock = JSON.parse(fs.readFileSync('.devcontainer/devcontainer-lock.json', 'utf8'))
+const fail = (message) => { throw new Error(message) }
+
 const expectedInitializeCommand = [
   'docker', 'compose', '-p', 'smartrural-host-import-${devcontainerId}',
   '--project-directory', '${localWorkspaceFolder}/.devcontainer', '-f',
   '${localWorkspaceFolder}/.devcontainer/host-import.compose.yml', 'run', '--rm', '--no-deps', 'host-import'
 ]
-const baseEnvs = ['CODEX_HOME', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'AGY_STATE_DIR', 'DOCKER_CONFIG', 'GH_CONFIG_DIR', 'GIT_CONFIG_GLOBAL', 'LANG', 'LC_ALL', 'LOCAL_WORKSPACE_FOLDER', 'SMART_RURAL_DEVCONTAINER_HOME', 'TZ', 'ZDOTDIR']
-const baseTargets = ['/commandhistory', '/home/vscode/.codex', '/home/vscode/.gemini', '/home/vscode/.config/gh', '/home/vscode/.config/git', '/home/vscode/.docker', '/home/vscode/.ssh', '/mnt/smartrural-import']
-if (JSON.stringify(config.initializeCommand) !== JSON.stringify(expectedInitializeCommand)) throw new Error('initializeCommand must match the Base v1.9.3 consumer contract')
-if (JSON.stringify(contract.initializeCommand) !== JSON.stringify(expectedInitializeCommand)) throw new Error('contract.json initializeCommand drifted')
-if ('remoteUser' in config) throw new Error('remoteUser must be inherited from Base metadata')
-for (const key of baseEnvs) if (key in config.containerEnv) throw new Error(`Base env must not be duplicated: ${key}`)
-for (const target of baseTargets) if (config.mounts.some((mount) => mount.includes(`target=${target},`))) throw new Error(`Base mount must not be duplicated: ${target}`)
-for (const mount of ['source=smartruralp-d-github-io-node-modules,target=/workspace/node_modules,type=volume', 'source=smartruralp-d-github-io-npm-cache,target=/home/vscode/.npm,type=volume']) if (!config.mounts.includes(mount)) throw new Error(`Missing landing-page mount: ${mount}`)
-if (!config.forwardPorts.includes(5173) || !config.forwardPorts.includes(4173)) throw new Error('Missing Vite ports')
-if (!config.containerEnv.SMART_RURAL_LANDING_DEVCONTAINER) throw new Error('Missing project runtime marker')
+if (JSON.stringify(config.initializeCommand) !== JSON.stringify(expectedInitializeCommand)) fail('initializeCommand must run the host-import Compose helper')
+
+if (config.build.dockerfile !== 'Dockerfile' || config.build.context !== '..' || config.build.target !== 'development') fail('build must use the local Dockerfile development target with the repository as context')
+if ('image' in config) fail('the Dev Container must build locally, not use a prebuilt image')
+if (config.remoteUser !== 'vscode') fail('remoteUser must be vscode')
+
+const features = Object.keys(config.features ?? {})
+for (const feature of ['ghcr.io/devcontainers/features/docker-outside-of-docker:1', 'ghcr.io/anthropics/devcontainer-features/claude-code:1']) {
+  if (!features.includes(feature)) fail(`Missing Feature: ${feature}`)
+  if (!lock.features?.[feature]?.integrity) fail(`Feature is not locked by digest: ${feature}`)
+}
+if (features.length !== 2) fail('Unexpected Features; update this check with the lock file')
+
+const requiredEnv = {
+  CODEX_HOME: '/home/vscode/.codex',
+  CLAUDE_CONFIG_DIR: '/home/vscode/.claude',
+  AGY_STATE_DIR: '/home/vscode/.gemini',
+  DOCKER_CONFIG: '/home/vscode/.docker',
+  GH_CONFIG_DIR: '/home/vscode/.config/gh',
+  GIT_CONFIG_GLOBAL: '/home/vscode/.config/git/config',
+  LOCAL_WORKSPACE_FOLDER: '${containerWorkspaceFolder}',
+  SMART_RURAL_DEVCONTAINER_HOME: '${containerWorkspaceFolder}/.devcontainer',
+  ZDOTDIR: '/home/vscode/.config/smartrural-zsh',
+  NODE_OPTIONS: '--dns-result-order=ipv4first',
+  SMART_RURAL_LANDING_DEVCONTAINER: '1',
+}
+for (const [key, value] of Object.entries(requiredEnv)) if (config.containerEnv?.[key] !== value) fail(`containerEnv ${key} must be ${value}`)
+
+const mountTargets = ['/commandhistory', '/home/vscode/.codex', '/home/vscode/.claude', '/home/vscode/.gemini', '/home/vscode/.config/gh', '/home/vscode/.config/git', '/home/vscode/.ssh', '/mnt/smartrural-host-codex', '/mnt/smartrural-host-claude', '/mnt/smartrural-host-workspace', '/mnt/smartrural-import', '/workspace/node_modules', '/home/vscode/.npm']
+for (const target of mountTargets) if (!config.mounts.some((mount) => mount.includes(`target=${target},`))) fail(`Missing mount target: ${target}`)
+for (const mount of ['source=smartruralp-d-github-io-node-modules,target=/workspace/node_modules,type=volume', 'source=smartruralp-d-github-io-npm-cache,target=/home/vscode/.npm,type=volume']) if (!config.mounts.includes(mount)) fail(`Missing landing-page mount: ${mount}`)
+const sharedVolumes = {
+  '/commandhistory': 'smartrural-base-devcontainer-shell-history',
+  '/home/vscode/.codex': 'smartrural-base-devcontainer-codex-home',
+  '/home/vscode/.claude': 'smartrural-base-devcontainer-claude-config',
+  '/home/vscode/.gemini': 'smartrural-base-devcontainer-gemini',
+  '/home/vscode/.config/gh': 'smartrural-base-devcontainer-gh',
+  '/home/vscode/.config/git': 'smartrural-base-devcontainer-git',
+  '/home/vscode/.ssh': 'smartrural-base-devcontainer-ssh',
+}
+for (const [target, source] of Object.entries(sharedVolumes)) if (!config.mounts.includes(`source=${source},target=${target},type=volume`)) fail(`Shared volume ${source} must stay mounted at ${target}`)
+if (config.mounts.some((mount) => /\.ssh,target=\/home\/vscode\/\.ssh,type=bind/.test(mount))) fail('Private SSH keys must not be bind-mounted')
+
+if (!config.forwardPorts.includes(5173) || !config.forwardPorts.includes(4173)) fail('Missing Vite ports')
+if (config.postCreateCommand !== 'bash .devcontainer/scripts/post-create.sh') fail('postCreateCommand must run the local post-create script')
+if (config.postStartCommand !== 'bash .devcontainer/scripts/post-start.sh') fail('postStartCommand must run the local post-start script')
 EOF
 
 printf 'PASS landing-page static Dev Container contract\n'

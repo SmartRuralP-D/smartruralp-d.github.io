@@ -1,0 +1,11 @@
+# Dev Container builds (the Dockerfile in .devcontainer, with the repository as
+# context) copy only .nvmrc and files under .devcontainer. Keep the rest of the
+# checkout (node_modules, .git, build output) out of the build context. The
+# Dev Containers CLI builds from a generated Dockerfile, so a Dockerfile-named
+# ignore file would not apply; this root file covers every build path.
+*
+!.nvmrc
+!.devcontainer
+.devcontainer/.env
+.devcontainer/.env.*
+!.devcontainer/.env.example

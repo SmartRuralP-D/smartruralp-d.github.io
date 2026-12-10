@@ -3,10 +3,19 @@
     "build": {
         "dockerfile": "Dockerfile",
         "context": "..",
-        "args": {
-            "BASE_IMAGE": "ghcr.io/smartruralp-d/base-devcontainer:v1.9.4"
-        }
+        "target": "development"
     },
+    "features": {
+        "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
+            "version": "latest",
+            "moby": true,
+            "dockerDashComposeVersion": "v2",
+            "installDockerBuildx": true,
+            "installDockerComposeSwitch": false
+        },
+        "ghcr.io/anthropics/devcontainer-features/claude-code:1": {}
+    },
+    "remoteUser": "vscode",
     "workspaceFolder": "/workspace",
     "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
     "initializeCommand": [
@@ -24,10 +33,30 @@
         "host-import"
     ],
     "containerEnv": {
+        "CODEX_HOME": "/home/vscode/.codex",
+        "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
+        "AGY_STATE_DIR": "/home/vscode/.gemini",
+        "DOCKER_CONFIG": "/home/vscode/.docker",
+        "GH_CONFIG_DIR": "/home/vscode/.config/gh",
+        "GIT_CONFIG_GLOBAL": "/home/vscode/.config/git/config",
+        "LOCAL_WORKSPACE_FOLDER": "${containerWorkspaceFolder}",
         "NODE_OPTIONS": "--dns-result-order=ipv4first",
-        "SMART_RURAL_LANDING_DEVCONTAINER": "1"
+        "SMART_RURAL_DEVCONTAINER_HOME": "${containerWorkspaceFolder}/.devcontainer",
+        "SMART_RURAL_LANDING_DEVCONTAINER": "1",
+        "ZDOTDIR": "/home/vscode/.config/smartrural-zsh"
     },
     "mounts": [
+        "source=smartrural-base-devcontainer-shell-history,target=/commandhistory,type=volume",
+        "source=smartrural-base-devcontainer-codex-home,target=/home/vscode/.codex,type=volume",
+        "source=${localEnv:HOME}${localEnv:USERPROFILE}/.codex,target=/mnt/smartrural-host-codex,type=bind",
+        "source=${localEnv:HOME}${localEnv:USERPROFILE}/.claude,target=/mnt/smartrural-host-claude,type=bind",
+        "source=${localWorkspaceFolder},target=/mnt/smartrural-host-workspace,type=bind",
+        "source=smartrural-base-devcontainer-claude-config,target=/home/vscode/.claude,type=volume",
+        "source=smartrural-base-devcontainer-gemini,target=/home/vscode/.gemini,type=volume",
+        "source=smartrural-base-devcontainer-gh,target=/home/vscode/.config/gh,type=volume",
+        "source=smartrural-base-devcontainer-git,target=/home/vscode/.config/git,type=volume",
+        "source=smartrural-base-devcontainer-ssh,target=/home/vscode/.ssh,type=volume",
+        "source=smartrural-host-import-${devcontainerId}_staging,target=/mnt/smartrural-import,type=volume",
         "source=smartruralp-d-github-io-node-modules,target=/workspace/node_modules,type=volume",
         "source=smartruralp-d-github-io-npm-cache,target=/home/vscode/.npm,type=volume"
     ],
@@ -50,9 +79,16 @@
                 "bradlc.vscode-tailwindcss",
                 "csstools.postcss",
                 "dbaeumer.vscode-eslint",
+                "EditorConfig.EditorConfig",
                 "esbenp.prettier-vscode",
+                "GitHub.vscode-github-actions",
+                "GitHub.vscode-pull-request-github",
                 "mikestead.dotenv",
+                "ms-azuretools.vscode-containers",
                 "ms-vscode.vscode-typescript-next",
+                "openai.chatgpt",
+                "redhat.vscode-yaml",
+                "timonwong.shellcheck",
                 "yoavbls.pretty-ts-errors"
             ],
             "settings": {
@@ -62,7 +98,11 @@
                 "editor.defaultFormatter": "esbenp.prettier-vscode",
                 "editor.formatOnSave": true,
                 "eslint.validate": ["javascript", "javascriptreact", "typescript", "typescriptreact"],
-                "js/ts.tsdk.promptToUseWorkspaceVersion": true
+                "files.eol": "\n",
+                "files.insertFinalNewline": true,
+                "files.trimTrailingWhitespace": true,
+                "js/ts.tsdk.promptToUseWorkspaceVersion": true,
+                "yaml.validate": true
             }
         }
     }
