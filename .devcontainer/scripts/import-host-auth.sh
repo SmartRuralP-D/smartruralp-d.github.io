@@ -511,7 +511,11 @@ repair_gh_auth() {
         rm -f "$target_dir/hosts.yml" "$marker_file"
         write_marker "$marker_file" "invalid-explicit-token"
         printf 'ERROR GH auth rejected: explicit host credential is not usable; keyring fallback was not attempted\n' >&2
-        return 1
+        # Local divergence from upstream: a rejected explicit token leaves GH
+        # logged out (DEGRADED, see doctor.sh) but must not abort the rest of
+        # the import or container creation. initializeCommand re-stages the
+        # token on every launch, so failing here would break every start.
+        return 0
     fi
 
     if gh_auth_healthy "$target_dir"; then
