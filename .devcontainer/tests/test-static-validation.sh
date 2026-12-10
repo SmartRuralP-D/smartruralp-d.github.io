@@ -97,6 +97,20 @@ if grep -rnE 'base-devcontainer[:@]' .devcontainer/scripts .devcontainer/zsh .de
     exit 1
 fi
 
+# This repository is public, and a public repository cannot call a reusable
+# workflow stored in the private SmartRuralP-D/workflows repository.
+if grep -nE 'uses:[[:space:]]*SmartRuralP-D/workflows' .github/workflows/devcontainer.yml; then
+    printf 'devcontainer.yml must not call reusable workflows from the private workflows repository.\n' >&2
+    exit 1
+fi
+grep -q 'bash .github/scripts/prepare-devcontainer-ci.sh' .github/workflows/devcontainer.yml \
+    || { printf 'devcontainer.yml must prepare its isolated configuration with prepare-devcontainer-ci.sh.\n' >&2; exit 1; }
+if grep -nE 'timeout-minutes|self-hosted' .github/workflows/devcontainer.yml; then
+    printf 'devcontainer.yml must not set timeout-minutes or use self-hosted runners.\n' >&2
+    exit 1
+fi
+test -x .github/scripts/prepare-devcontainer-ci.sh || { printf '.github/scripts/prepare-devcontainer-ci.sh must be executable.\n' >&2; exit 1; }
+
 grep -Eq '^FROM mcr\.microsoft\.com/devcontainers/base:ubuntu-24\.04 AS development$' .devcontainer/Dockerfile \
     || { printf 'The development stage must build from the Microsoft Dev Containers Ubuntu base.\n' >&2; exit 1; }
 grep -Eq '^FROM ubuntu:24\.04 AS host-import$' .devcontainer/Dockerfile \
