@@ -41,6 +41,7 @@
         "GIT_CONFIG_GLOBAL": "/home/vscode/.config/git/config",
         "LOCAL_WORKSPACE_FOLDER": "${containerWorkspaceFolder}",
         "NODE_OPTIONS": "--dns-result-order=ipv4first",
+        "PATH": "/home/vscode/.nvm/current/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         "SMART_RURAL_DEVCONTAINER_HOME": "${containerWorkspaceFolder}/.devcontainer",
         "SMART_RURAL_LANDING_DEVCONTAINER": "1",
         "ZDOTDIR": "/home/vscode/.config/smartrural-zsh"

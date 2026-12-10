@@ -167,6 +167,7 @@ RUN set -eux; \
         /home/vscode/.config/gh \
         /home/vscode/.docker
 
+# The nvm Node is exposed through the stable $NVM_DIR/current symlink, which devcontainer.json puts first on the container PATH so raw `docker exec` (no login shell, no env probe) resolves it too. The PATH is deliberately not an ENV here: the claude-code Feature runs after this Dockerfile, skips installing its own Node when one is on PATH and would then put `claude` under the nvm prefix instead of /usr/bin.
 COPY .devcontainer/tool-versions.sh /tmp/tool-versions.sh
 COPY .nvmrc /tmp/.nvmrc
 COPY --chown=vscode:vscode .devcontainer/scripts/profile-nvm.sh /home/vscode/.config/smartrural-nvm.sh
@@ -179,6 +180,7 @@ RUN set -eux; \
     node_version="$(tr -d '[:space:]' < /tmp/.nvmrc)"; \
     case "$node_version" in ''|*[!0-9.]*|*.*.*.*) echo "Invalid Node version: $node_version" >&2; exit 1;; esac; \
     su -s /bin/bash vscode -c "export NVM_DIR='$NVM_DIR'; source \"$NVM_DIR/nvm.sh\"; nvm install '$node_version'; nvm alias default '$node_version'; npm install --global npm@${DEVCONTAINER_NPM_VERSION}; nvm cache clear"; \
+    ln -sfn "$NVM_DIR/versions/node/v$node_version" "$NVM_DIR/current"; \
     printf '%s\n' 'source /home/vscode/.config/smartrural-nvm.sh' >> /home/vscode/.bashrc; \
     printf '%s\n' 'source /home/vscode/.config/smartrural-nvm.zsh' > /home/vscode/.config/smartrural-zsh/.zshenv; \
     chown vscode:vscode /home/vscode/.config/smartrural-zsh/.zshenv; \
@@ -191,4 +193,7 @@ RUN set -eux; \
     nvm use --silent "$node_version" >/dev/null; \
     node --version; \
     npm --version; \
+    test "$("$NVM_DIR/current/bin/node" --version)" = "v$node_version"; \
+    test -x "$NVM_DIR/current/bin/npm"; \
+    test -x "$NVM_DIR/current/bin/npx"; \
     rm -f /tmp/.nvmrc

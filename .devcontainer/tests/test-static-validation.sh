@@ -58,6 +58,27 @@ if grep -nE 'docker\.sock|/var/run/docker' .devcontainer/Dockerfile .devcontaine
     exit 1
 fi
 
+# Raw `docker exec` must resolve the nvm Node: the Dockerfile keeps a stable
+# current symlink and devcontainer.json puts it first on the container PATH.
+# It must not be a Dockerfile ENV or /usr/local/bin symlink, or the claude-code
+# Feature (which runs afterwards and installs its own Node only when none is on
+# PATH) would install claude under the nvm prefix instead of /usr/bin.
+# shellcheck disable=SC2016
+grep -Fq 'ln -sfn "$NVM_DIR/versions/node/v$node_version" "$NVM_DIR/current"' .devcontainer/Dockerfile \
+    || { printf 'Dockerfile must link $NVM_DIR/current to the .nvmrc Node version.\n' >&2; exit 1; }
+if grep -nE '^[[:space:]]*(ENV[[:space:]]+)?PATH=|/usr/local/bin/(node|npm|npx|corepack)' .devcontainer/Dockerfile; then
+    printf 'The Dockerfile must not set PATH or link Node into /usr/local/bin; use containerEnv PATH.\n' >&2
+    exit 1
+fi
+if grep -nE '(^|[^0-9.])v?[0-9]+\.[0-9]+\.[0-9]+([^0-9.]|$)' .devcontainer/devcontainer.json | grep -iE 'node|nvm'; then
+    printf 'Node versions must come from .nvmrc and tool-versions.sh only.\n' >&2
+    exit 1
+fi
+if grep -nE 'NODE_VERSION|node_version=[0-9v]|nvm (install|use|alias [a-z]+) v?[0-9]' .devcontainer/Dockerfile; then
+    printf 'The Dockerfile must not hard-code a Node version.\n' >&2
+    exit 1
+fi
+
 for ignore_rule in '^\*$' '^!\.nvmrc$' '^!\.devcontainer$' '^\.devcontainer/\.env$'; do
     grep -Eq "$ignore_rule" .dockerignore || { printf '.dockerignore is missing the rule matching %s\n' "$ignore_rule" >&2; exit 1; }
 done
@@ -101,6 +122,8 @@ if (JSON.stringify(config.initializeCommand) !== JSON.stringify(expectedInitiali
 
 if (config.build.dockerfile !== 'Dockerfile' || config.build.context !== '..' || config.build.target !== 'development') fail('build must use the local Dockerfile development target with the repository as context')
 if ('image' in config) fail('the Dev Container must build locally, not use a prebuilt image')
+const expectedPath = '/home/vscode/.nvm/current/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+if (config.containerEnv?.PATH !== expectedPath) fail(`containerEnv PATH must be ${expectedPath} (nvm Node first, then the image default PATH)`)
 if (config.remoteUser !== 'vscode') fail('remoteUser must be vscode')
 
 const features = Object.keys(config.features ?? {})
