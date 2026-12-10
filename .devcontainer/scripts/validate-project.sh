@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source .devcontainer/scripts/use-node.sh
+bash .devcontainer/scripts/validate-tooling.sh
 npm ci --prefer-offline --no-audit
 npm run lint
 npx tsc --noEmit
