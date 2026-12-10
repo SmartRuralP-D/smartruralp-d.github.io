@@ -23,20 +23,33 @@ probe_writable_dir() {
     return 1
 }
 
+# Early-exit walk: prints the first entry not owned by vscode, if any. It stays
+# on one filesystem and does not follow symlinks.
+has_foreign_owned_entry() {
+    local dir="$1"
+
+    [[ -n "$(find "$dir" -xdev ! -user vscode -print -quit 2>/dev/null || true)" ]]
+}
+
 repair_dir() {
     local dir="$1"
 
     mkdir -p "$dir"
-    if probe_writable_dir "$dir"; then
+    if probe_writable_dir "$dir" && ! has_foreign_owned_entry "$dir"; then
         return 0
     fi
 
     ensure_sudo
-    if sudo chown vscode:vscode "$dir" && probe_writable_dir "$dir"; then
-        printf 'Repaired landing-page state directory ownership: %s\n' "$dir"
-        return 0
+    if ! probe_writable_dir "$dir"; then
+        if sudo chown vscode:vscode "$dir" && probe_writable_dir "$dir" && ! has_foreign_owned_entry "$dir"; then
+            printf 'Repaired landing-page state directory ownership: %s\n' "$dir"
+            return 0
+        fi
     fi
-    if sudo chown -R vscode:vscode "$dir" && probe_writable_dir "$dir"; then
+    # -xdev stays on one filesystem; find never follows symlinks and chown -h
+    # changes the link itself, so nothing outside the directory is touched.
+    if sudo find "$dir" -xdev ! -user vscode -exec chown -h vscode:vscode {} + \
+        && probe_writable_dir "$dir" && ! has_foreign_owned_entry "$dir"; then
         printf 'Recursively repaired landing-page state directory ownership: %s\n' "$dir"
         return 0
     fi

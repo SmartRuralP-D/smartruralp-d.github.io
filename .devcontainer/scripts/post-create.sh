@@ -8,6 +8,15 @@ if [[ ! -d "$repo_root" ]]; then
 fi
 cd "$repo_root"
 
+echo "SmartRural Landing Page Dev Container"
+
+bash .devcontainer/scripts/prepare-container.sh
+
+echo
+echo "Developer diagnostics"
+echo "---------------------"
+DEVCONTAINER_LIFECYCLE_PHASE=post-create bash .devcontainer/scripts/doctor.sh
+
 source .devcontainer/scripts/use-node.sh
 bash .devcontainer/scripts/ensure-project-state.sh
 

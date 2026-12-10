@@ -16,7 +16,7 @@ src/
   server.ts     SSR/server-entry wrapper
 public/         browser-served static files and metadata
 scripts/        Static Pages export and validation tooling
-.devcontainer/  Base Dev Container overlay, host import, and validation
+.devcontainer/  self-contained Dev Container image, host import, lifecycle, and validation
 docs/           cross-cutting technical documentation
 .output/        gitignored build output and Pages deployment artifact
 CNAME           custom domain declaration, copied into the Pages artifact by CI
