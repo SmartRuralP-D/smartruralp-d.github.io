@@ -14,4 +14,5 @@ npm run validate:pages
 bash .devcontainer/tests/test-project-runtime.sh
 bash .devcontainer/tests/test-dev-server.sh
 bash .devcontainer/tests/test-docker-runtime.sh
+bash .devcontainer/tests/test-ensure-project-state.sh
 bash .devcontainer/tests/test-import-host-auth-gh-token.sh
