@@ -70,7 +70,7 @@ Start Vite in the container with `npm run dev -- --host 0.0.0.0`, then open forw
 | AGY CLI | `AGY_VERSION`, `AGY_SHA256_AMD64`, `AGY_SHA256_ARM64` in [Dockerfile](Dockerfile) | Update the version and both digests together; the build verifies the download with `sha256sum`. |
 | Codex CLI | `CODEX_RELEASE` in [Dockerfile](Dockerfile) | Defaults to `latest`, so a rebuild picks up the newest release. |
 | Features | [devcontainer.json](devcontainer.json), then [devcontainer-lock.json](devcontainer-lock.json) | Regenerate the lock file with the Dev Containers tooling and commit it. |
-| NVM, npm | [tool-versions.sh](tool-versions.sh) | Keep `npm` aligned with [package-lock.json](../package-lock.json). |
+| NVM, npm, Dev Containers CLI | [tool-versions.sh](tool-versions.sh) | Keep `npm` aligned with [package-lock.json](../package-lock.json). CI installs the CLI at `DEVCONTAINER_CLI_VERSION`. |
 | Node.js | [.nvmrc](../.nvmrc) | Must be a full `x.y.z` version. |
 | Oh My Zsh, Powerlevel10k | `OH_MY_ZSH_COMMIT`, `POWERLEVEL10K_VERSION` in [Dockerfile](Dockerfile) | Pinned by commit and tag. |
 
@@ -83,7 +83,7 @@ Rebuild the container after any of these changes, for example with `devcontainer
 | `bash .devcontainer/scripts/validate.sh static` | Host | Shell, Zsh, and `.nvmrc` syntax, required assets, and the local contract in [test-static-validation.sh](tests/test-static-validation.sh) (no Base image reference, Dockerfile stages and AGY pins, `devcontainer.json` and lock file). Needs `zsh`, `node`, `git`. |
 | `bash .devcontainer/scripts/validate.sh runtime` | Container | [validate-project.sh](scripts/validate-project.sh): [validate-tooling.sh](scripts/validate-tooling.sh) (required commands and state directories), `npm ci`, lint, `tsc`, build, `build:pages`, `validate:pages`, then Node, Vite on `5173`, and Docker, Compose, and Buildx checks, plus [test-node-path.sh](tests/test-node-path.sh) (non-login shells resolve the `.nvmrc` Node), [test-ensure-project-state.sh](tests/test-ensure-project-state.sh) (nested root-owned volume content is repaired) and [test-import-host-auth-gh-token.sh](tests/test-import-host-auth-gh-token.sh) (a rejected explicit GitHub token does not abort the import). |
 
-`validate-project.sh` runs `build:pages` and `validate:pages`; generated files stay under the gitignored `.output/public/` directory and do not appear in the worktree diff. CI runs [devcontainer.yml](../.github/workflows/devcontainer.yml) on `.devcontainer/` changes through the reusable [devcontainer-consumer.yml](https://github.com/SmartRuralP-D/workflows/blob/main/docs/devcontainer-consumer.md) workflow, pinned in that file.
+`validate-project.sh` runs `build:pages` and `validate:pages`; generated files stay under the gitignored `.output/public/` directory and do not appear in the worktree diff. CI runs both levels through [devcontainer.yml](../.github/workflows/devcontainer.yml), which is self-contained; see [CI/CD workflows](../.github/workflows/README.md) for its contract.
 
 ## Failure boundaries
 
@@ -94,11 +94,8 @@ Rebuild the container after any of these changes, for example with `devcontainer
 
 ### Known gaps
 
-- `DEVCONTAINER_CLI_VERSION` in `tool-versions.sh` is unused.
-- `.github/workflows/README.md` omits `devcontainer.yml`.
 - Base's own unit tests for the vendored host-import scripts were not ported; only the static contract and runtime checks above cover them.
 - Reopening a running container re-runs the host import without running postStart, so `doctor.sh` reports `Host import staging ERROR payload remains` until the next start.
-- CI still runs through the shared `devcontainer-consumer.yml` workflow, which is maintained outside this repository.
 
 ## Related documents
 
